@@ -16,6 +16,13 @@ use thiserror::Error;
 
 use blake3::Hasher;
 
+use crate::SubsystemError;
+
+/// Cost of one relative instruction unit, expressed in nanoseconds.
+pub const NANOSECONDS_PER_UNIT: f64 = 1.0;
+
+/// Upper bound on instructions generated from a single input buffer.
+pub const MAX_PROGRAM_INSTRUCTIONS: usize = 4096;
 
 /// LIR subsystem errors
 #[derive(Debug, Error)]
@@ -40,7 +47,7 @@ pub enum LirError {
 
 
 /// Core instruction opcodes
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Opcode {
 
     /// Arithmetic
@@ -104,10 +111,9 @@ pub struct LirStats {
 
 impl LirInstruction {
 
-    /// Estimate cost of instruction
-    pub fn cost(&self) -> OpCost {
-
-        let c = match self.opcode {
+    /// Relative execution cost of this instruction, in cost units.
+    pub fn units(&self) -> u64 {
+        match self.opcode {
 
             Opcode::Add | Opcode::Sub => 1,
             Opcode::Mul => 2,
@@ -121,11 +127,16 @@ impl LirInstruction {
             Opcode::Load | Opcode::Store => 2,
 
             Opcode::Custom(_) => 5,
-        };
-
-        OpCost(c)
+        }
     }
 
+    /// Estimate cost of instruction.
+    ///
+    /// The model only accounts for compute time; LIR execution is assumed to
+    /// consume no energy and no money.
+    pub fn cost(&self) -> OpCost {
+        OpCost::new(0.0, self.units() as f64 * NANOSECONDS_PER_UNIT * 1e-9, 0.0)
+    }
 }
 
 
@@ -143,19 +154,19 @@ impl LirProgram {
 
             match inst.opcode {
 
-                Opcode::Add => hasher.update(&[0]),
-                Opcode::Sub => hasher.update(&[1]),
-                Opcode::Mul => hasher.update(&[2]),
-                Opcode::Div => hasher.update(&[3]),
+                Opcode::Add => { hasher.update(&[0]); }
+                Opcode::Sub => { hasher.update(&[1]); }
+                Opcode::Mul => { hasher.update(&[2]); }
+                Opcode::Div => { hasher.update(&[3]); }
 
-                Opcode::Dot => hasher.update(&[4]),
-                Opcode::MatMul => hasher.update(&[5]),
+                Opcode::Dot => { hasher.update(&[4]); }
+                Opcode::MatMul => { hasher.update(&[5]); }
 
-                Opcode::FFT => hasher.update(&[6]),
-                Opcode::IFFT => hasher.update(&[7]),
+                Opcode::FFT => { hasher.update(&[6]); }
+                Opcode::IFFT => { hasher.update(&[7]); }
 
-                Opcode::Load => hasher.update(&[8]),
-                Opcode::Store => hasher.update(&[9]),
+                Opcode::Load => { hasher.update(&[8]); }
+                Opcode::Store => { hasher.update(&[9]); }
 
                 Opcode::Custom(id) => {
                     hasher.update(&[10]);
@@ -168,10 +179,8 @@ impl LirProgram {
             }
         }
 
-        Hash::from_bytes(*hasher.finalize().as_bytes())
+        Hash(*hasher.finalize().as_bytes())
     }
-
-
 
     /// Calculate total cost of program
     pub fn cost(&self) -> Result<OpCost, LirError> {
@@ -180,17 +189,13 @@ impl LirProgram {
 
         for inst in &self.instructions {
 
-            let c = inst.cost().0;
-
             total = total
-                .checked_add(c)
+                .checked_add(inst.units())
                 .ok_or(LirError::CostOverflow)?;
         }
 
-        Ok(OpCost(total))
+        Ok(OpCost::new(0.0, total as f64 * NANOSECONDS_PER_UNIT * 1e-9, 0.0))
     }
-
-
 
     /// Validate program integrity
     pub fn validate(&self) -> Result<(), LirError> {
@@ -201,21 +206,6 @@ impl LirProgram {
 
         for inst in &self.instructions {
 
-            match inst.opcode {
-
-                Opcode::Add
-                | Opcode::Sub
-                | Opcode::Mul
-                | Opcode::Div
-                | Opcode::Dot
-                | Opcode::MatMul
-                | Opcode::FFT
-                | Opcode::IFFT
-                | Opcode::Load
-                | Opcode::Store
-                | Opcode::Custom(_) => {}
-            }
-
             if inst.operands.len() > 8 {
                 return Err(LirError::OperandMismatch);
             }
@@ -223,8 +213,6 @@ impl LirProgram {
 
         Ok(())
     }
-
-
 
     /// Collect runtime statistics
     pub fn stats(&self) -> Result<LirStats, LirError> {
@@ -236,7 +224,6 @@ impl LirProgram {
 
         })
     }
-
 }
 
 
@@ -277,5 +264,157 @@ impl LirBuilder {
             instructions: self.instructions,
         }
     }
+}
 
+
+
+/// Execution engine for LIR programs.
+///
+/// Execution is deterministic: the same input always produces the same
+/// program and therefore the same integrity hash.
+#[derive(Debug, Default)]
+pub struct LirEngine;
+
+impl LirEngine {
+
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// Execute the program derived from `input` and return its integrity hash.
+    pub async fn execute(&self, input: &[u8]) -> Result<Hash, SubsystemError> {
+        let program = program_from_bytes(input);
+
+        self.execute_program(&program)
+            .map_err(|e| SubsystemError::LirExecutionFailed(e.to_string()))
+    }
+
+    /// Validate, cost and hash an explicit program.
+    pub fn execute_program(&self, program: &LirProgram) -> Result<Hash, LirError> {
+
+        program.validate()?;
+
+        // Cost accounting is mandatory: an overflowing program is rejected.
+        let _cost = program.cost()?;
+
+        Ok(program.compute_hash())
+    }
+}
+
+
+
+/// Derive a deterministic LIR program from an input buffer.
+///
+/// Each byte becomes one instruction; the nonce is taken from the first eight
+/// bytes. Inputs shorter than eight bytes use the available bytes as a
+/// little-endian prefix. An empty input yields a single `Load` so that every
+/// input has a well-defined program.
+pub fn program_from_bytes(input: &[u8]) -> LirProgram {
+
+    let nonce = {
+        let mut buf = [0u8; 8];
+        let n = input.len().min(8);
+        buf[..n].copy_from_slice(&input[..n]);
+        Nonce(u64::from_le_bytes(buf))
+    };
+
+    let mut builder = LirBuilder::new(nonce);
+
+    if input.is_empty() {
+        return builder.push(Opcode::Load, vec![0]).build();
+    }
+
+    for (index, byte) in input.iter().take(MAX_PROGRAM_INSTRUCTIONS).enumerate() {
+        builder = builder.push(opcode_from_byte(*byte), vec![index as u64]);
+    }
+
+    builder.build()
+}
+
+/// Map one input byte onto an opcode in a stable, total way.
+fn opcode_from_byte(byte: u8) -> Opcode {
+    match byte % 11 {
+        0 => Opcode::Add,
+        1 => Opcode::Sub,
+        2 => Opcode::Mul,
+        3 => Opcode::Div,
+        4 => Opcode::Dot,
+        5 => Opcode::MatMul,
+        6 => Opcode::FFT,
+        7 => Opcode::IFFT,
+        8 => Opcode::Load,
+        9 => Opcode::Store,
+        _ => Opcode::Custom(byte as u16),
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+
+    use super::*;
+
+    #[test]
+    fn test_program_hash_is_deterministic() {
+
+        let program = LirBuilder::new(Nonce(42))
+            .push(Opcode::Add, vec![1, 2])
+            .push(Opcode::Mul, vec![3])
+            .build();
+
+        assert_eq!(program.compute_hash().0, program.compute_hash().0);
+    }
+
+    #[test]
+    fn test_program_hash_depends_on_nonce() {
+
+        let a = LirBuilder::new(Nonce(1)).push(Opcode::Add, vec![0]).build();
+        let b = LirBuilder::new(Nonce(2)).push(Opcode::Add, vec![0]).build();
+
+        assert_ne!(a.compute_hash().0, b.compute_hash().0);
+    }
+
+    #[test]
+    fn test_empty_program_is_rejected() {
+
+        let program = LirBuilder::new(Nonce(0)).build();
+
+        assert!(matches!(program.validate(), Err(LirError::EmptyProgram)));
+    }
+
+    #[test]
+    fn test_cost_uses_seconds_field() {
+
+        let program = LirBuilder::new(Nonce(0))
+            .push(Opcode::Add, vec![0])
+            .push(Opcode::MatMul, vec![0])
+            .build();
+
+        let cost = program.cost().unwrap();
+
+        // 1 + 20 units at 1ns each.
+        assert!((cost.seconds - 21e-9).abs() < f64::EPSILON);
+        assert_eq!(cost.joules, 0.0);
+        assert_eq!(cost.dollars, 0.0);
+    }
+
+    #[tokio::test]
+    async fn test_engine_execution_is_deterministic() {
+
+        let engine = LirEngine::new();
+
+        let first = engine.execute(b"chimera-lir").await.unwrap();
+        let second = engine.execute(b"chimera-lir").await.unwrap();
+
+        assert_eq!(first.0, second.0);
+    }
+
+    #[tokio::test]
+    async fn test_engine_handles_empty_input() {
+
+        let engine = LirEngine::new();
+
+        assert!(engine.execute(b"").await.is_ok());
+    }
 }

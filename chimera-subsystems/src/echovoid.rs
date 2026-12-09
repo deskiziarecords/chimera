@@ -7,16 +7,12 @@ use num_bigint::{BigInt, Sign};
 use num_traits::{One};
 use blake3::Hasher;
 
-pub struct EchoVoidEngine {
-    precision: usize,
-}
+pub struct EchoVoidEngine;
 
 impl EchoVoidEngine {
 
     pub fn new() -> Self {
-        Self {
-            precision: 256,
-        }
+        Self
     }
 
     /// Compute advanced mathematical validation

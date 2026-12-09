@@ -13,8 +13,7 @@ use thiserror::Error;
 use tokio::sync::RwLock;
 
 use chimera_core::primitives::NodeId;
-use chimera_bus::{BusManager, BusMessage};
-use chimera_fabric::topology::FabricTopology;
+use chimera_bus::BusManager;
 
 
 
@@ -78,9 +77,6 @@ pub struct Scheduler {
     /// Messaging fabric
     bus: Arc<BusManager>,
 
-    /// Fabric topology
-    topology: Arc<RwLock<FabricTopology>>,
-
     /// Task registry
     tasks: Arc<RwLock<HashMap<String, Task>>>,
 
@@ -95,14 +91,10 @@ pub struct Scheduler {
 
 impl Scheduler {
 
-    pub fn new(
-        bus: Arc<BusManager>,
-        topology: Arc<RwLock<FabricTopology>>,
-    ) -> Self {
+    pub fn new(bus: Arc<BusManager>) -> Self {
 
         Self {
             bus,
-            topology,
             tasks: Arc::new(RwLock::new(HashMap::new())),
             node_load: Arc::new(RwLock::new(HashMap::new())),
             queue: Arc::new(RwLock::new(VecDeque::new())),
@@ -315,10 +307,7 @@ mod tests {
 
         let bus = Arc::new(BusManager::new());
 
-        let topology =
-            Arc::new(RwLock::new(FabricTopology::default()));
-
-        let scheduler = Scheduler::new(bus.clone(), topology);
+        let scheduler = Scheduler::new(bus.clone());
 
         let node = NodeId::default();
 

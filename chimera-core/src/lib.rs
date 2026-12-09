@@ -26,10 +26,14 @@ pub mod simd;
 // Primitives
 pub use primitives::{
     AtomicNonce,
+    BlockHeader,
+    Difficulty,
     Hash,
+    MiningResult,
     NodeId,
     Nonce,
     OpCost,
+    PrimitiveError,
     ThermalState,
 };
 
@@ -53,11 +57,7 @@ pub use simd::{
 };
 
 // Alchemist engine
-pub use alchemist::{
-    Alchemist,
-    AlchemistConfig,
-    MiningResult,
-};
+pub use alchemist::Alchemist;
 
 
 
@@ -120,11 +120,16 @@ impl std::fmt::Display for BuildInfo {
 pub mod prelude {
 
     pub use crate::primitives::{
-        Hash,
-        Nonce,
-        NodeId,
-        OpCost,
         AtomicNonce,
+        BlockHeader,
+        Difficulty,
+        Hash,
+        MiningResult,
+        NodeId,
+        Nonce,
+        OpCost,
+        PrimitiveError,
+        ThermalState,
     };
 
     pub use crate::transforms::{
@@ -144,11 +149,7 @@ pub mod prelude {
         HashBatch,
     };
 
-    pub use crate::alchemist::{
-        Alchemist,
-        AlchemistConfig,
-        MiningResult,
-    };
+    pub use crate::alchemist::Alchemist;
 }
 
 

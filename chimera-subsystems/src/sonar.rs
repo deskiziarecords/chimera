@@ -6,7 +6,6 @@ use crate::{SubsystemError, SubsystemOperation};
 use blake3::Hasher;
 
 pub struct SignalProcessor {
-    sample_rate: f64,
     filter_order: usize,
 }
 
@@ -14,7 +13,6 @@ impl SignalProcessor {
 
     pub fn new() -> Self {
         Self {
-            sample_rate: 44100.0,
             filter_order: 64,
         }
     }

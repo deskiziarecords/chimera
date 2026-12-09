@@ -4,8 +4,7 @@
 //! Implements JAX-style gradient-based optimization primitives
 //! for cryptographic and distributed compute workloads.
 
-use chimera_core::primitives::{Hash, Nonce, OpCost};
-use chimera_core::transforms::Transform;
+use chimera_core::primitives::Hash;
 
 use thiserror::Error;
 use serde::{Deserialize, Serialize};
@@ -33,23 +32,6 @@ pub enum JaxError {
 fn hash_to_tensor(hash: &Hash) -> Array1<f64> {
 
     Array1::from_iter(hash.0.iter().map(|b| *b as f64 / 255.0))
-}
-
-
-
-/// Convert tensor → Hash
-fn tensor_to_hash(tensor: &Array1<f64>) -> Hash {
-
-    let mut bytes = [0u8; 32];
-
-    for (i, v) in tensor.iter().take(32).enumerate() {
-
-        let clamped = v.clamp(0.0, 1.0);
-
-        bytes[i] = (clamped * 255.0) as u8;
-    }
-
-    Hash(bytes)
 }
 
 

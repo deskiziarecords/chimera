@@ -45,7 +45,7 @@ impl Device {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Topology {
     pub nodes: HashMap<NodeId, Device>,
 

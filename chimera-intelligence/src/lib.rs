@@ -14,8 +14,7 @@ use thiserror::Error;
 use tokio::sync::RwLock;
 
 use chimera_core::primitives::NodeId;
-use chimera_scheduler::{Scheduler, SchedulerMetrics};
-use chimera_fabric::topology::FabricTopology;
+use chimera_scheduler::Scheduler;
 use chimera_jax::{DifferentiableHash, OptimizationMetrics};
 
 
@@ -82,8 +81,6 @@ pub struct IntelligenceEngine {
 
     scheduler: Arc<Scheduler>,
 
-    topology: Arc<RwLock<FabricTopology>>,
-
     optimizer: Arc<RwLock<DifferentiableHash>>,
 
     strategy: Arc<RwLock<Strategy>>,
@@ -97,16 +94,11 @@ pub struct IntelligenceEngine {
 
 impl IntelligenceEngine {
 
-    pub fn new(
-        scheduler: Arc<Scheduler>,
-        topology: Arc<RwLock<FabricTopology>>,
-    ) -> Self {
+    pub fn new(scheduler: Arc<Scheduler>) -> Self {
 
         Self {
 
             scheduler,
-
-            topology,
 
             optimizer: Arc::new(RwLock::new(
                 DifferentiableHash::new()
@@ -288,25 +280,20 @@ pub struct ClusterAnalysis {
 mod tests {
 
     use super::*;
-    use tokio::sync::mpsc;
 
     use chimera_bus::BusManager;
     use chimera_scheduler::Scheduler;
-    use chimera_fabric::topology::FabricTopology;
 
     #[tokio::test]
     async fn test_intelligence_cycle() {
 
         let bus = Arc::new(BusManager::new());
 
-        let topology =
-            Arc::new(RwLock::new(FabricTopology::default()));
-
         let scheduler =
-            Arc::new(Scheduler::new(bus, topology.clone()));
+            Arc::new(Scheduler::new(bus));
 
         let engine =
-            IntelligenceEngine::new(scheduler, topology);
+            IntelligenceEngine::new(scheduler);
 
         let metrics =
             engine.optimize(vec![1.0,2.0,3.0]).await.unwrap();

@@ -25,7 +25,4 @@ profiling = []
 [dev-dependencies]
 tokio-test = { workspace = true }
 criterion = { workspace = true }
-
-[[bench]]
-name = "wasm_execution_benchmark"
-harness = false
+wat = "1"

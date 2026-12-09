@@ -15,7 +15,6 @@ tracing = { workspace = true }
 
 # Internal
 chimera-core = { path = "../chimera-core" }
-chimera-fabric = { path = "../chimera-fabric" }
 chimera-bus = { path = "../chimera-bus" }
 
 [dev-dependencies]

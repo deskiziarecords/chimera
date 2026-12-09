@@ -2,7 +2,7 @@
 //! High-performance hashing engine for ChimeraOS mining and verification.
 
 use chimera_core::primitives::{Hash, Nonce};
-use crate::{CryptoError, CryptographicTransform};
+use crate::CryptoError;
 
 use sha2::{Digest, Sha256};
 

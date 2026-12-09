@@ -11,9 +11,8 @@ authors = ["Chimera Project"]
 
 # Core system
 chimera-core = { path = "../chimera-core" }
-chimera-fabric = { path = "../chimera-fabric" }
 chimera-scheduler = { path = "../chimera-scheduler" }
-chimera-jax = { path = "../chimera-jax", optional = true }
+chimera-jax = { path = "../chimera-jax" }
 
 # Async runtime
 tokio = { version = "1.36", features = ["rt-multi-thread", "macros", "sync", "time"] }
@@ -24,10 +23,6 @@ serde_json = "1.0"
 
 # Error handling
 thiserror = "1.0"
-anyhow = "1.0"
-
-# Hardware / system detection
-num_cpus = "1.16"
 
 # Randomness
 rand = { version = "0.8", features = ["std"] }
@@ -36,22 +31,11 @@ rand = { version = "0.8", features = ["std"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 
-# Data structures
-indexmap = "2.2"
-
-# Math / optimization
-nalgebra = "0.32"
-
-# Time utilities
-chrono = { version = "0.4", features = ["serde"] }
-
-# Async utilities
-futures = "0.3"
-
 [dev-dependencies]
 
 tokio = { version = "1.36", features = ["rt", "macros"] }
 criterion = "0.5"
+chimera-bus = { path = "../chimera-bus" }
 
 [features]
 
@@ -60,7 +44,7 @@ default = ["std"]
 std = []
 
 # Enables differentiable optimization
-differentiable-mining = ["chimera-jax"]
+differentiable-mining = []
 
 # Future compute backends
 gpu = []

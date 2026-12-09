@@ -8,8 +8,9 @@ pub mod echovoid;
 pub mod vpi;
 pub mod sst;
 pub mod sonar;
+pub mod lir;
 
-use chimera_core::primitives::{Hash, Nonce, OpCost};
+use chimera_core::primitives::{Hash, OpCost};
 use thiserror::Error;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -28,6 +29,8 @@ pub enum SubsystemError {
     SignalProcessingError(String),
     #[error("Subsystem not enabled: {0}")]
     SubsystemNotEnabled(String),
+    #[error("LIR execution failed: {0}")]
+    LirExecutionFailed(String),
 }
 
 /// Configuration for subsystem activation.
@@ -38,6 +41,7 @@ pub struct SubsystemConfig {
     pub enable_vpi: bool,
     pub enable_sst: bool,
     pub enable_sonar: bool,
+    pub enable_lir: bool,
 }
 
 impl Default for SubsystemConfig {
@@ -48,6 +52,7 @@ impl Default for SubsystemConfig {
             enable_vpi: false,       // Phase 3: Physics
             enable_sst: false,       // Phase 3: FPGA
             enable_sonar: false,     // Phase 3: Signal
+            enable_lir: false,       // Phase 3: LIR
         }
     }
 }
@@ -55,18 +60,17 @@ impl Default for SubsystemConfig {
 /// Central manager for all subsystems.
 /// Referenced by the Alchemist engine for specialized task routing.
 pub struct SubsystemRegistry {
-    config: SubsystemConfig,
     grover_validator: Option<Arc<grover::GroverValidator>>,
     echovoid_engine: Option<Arc<echovoid::EchoVoidEngine>>,
     vpi_simulator: Option<Arc<vpi::PhysicsSimulator>>,
     sst_bridge: Option<Arc<sst::FpgaBridge>>,
     sonar_processor: Option<Arc<sonar::SignalProcessor>>,
+    lir_engine: Option<Arc<lir::LirEngine>>,
 }
 
 impl SubsystemRegistry {
     pub fn new(config: SubsystemConfig) -> Self {
         Self {
-            config: config.clone(),
             grover_validator: if config.enable_grover {
                 Some(Arc::new(grover::GroverValidator::new()))
             } else {
@@ -92,6 +96,11 @@ impl SubsystemRegistry {
             } else {
                 None
             },
+            lir_engine: if config.enable_lir {
+                Some(Arc::new(lir::LirEngine::new()))
+            } else {
+                None
+            },
         }
     }
 
@@ -104,14 +113,14 @@ impl SubsystemRegistry {
         match task_type {
             "quantum" => {
                 if let Some(ref validator) = self.grover_validator {
-                    validator.validate(input).await
+                    validator.validate(input)
                 } else {
                     Err(SubsystemError::SubsystemNotEnabled("Grover".to_string()))
                 }
             }
             "math" => {
                 if let Some(ref engine) = self.echovoid_engine {
-                    engine.compute(input).await
+                    engine.compute(input)
                 } else {
                     Err(SubsystemError::SubsystemNotEnabled("EchoVoid".to_string()))
                 }
@@ -132,9 +141,16 @@ impl SubsystemRegistry {
             }
             "signal" => {
                 if let Some(ref processor) = self.sonar_processor {
-                    processor.process(input).await
+                    processor.process(input)
                 } else {
                     Err(SubsystemError::SubsystemNotEnabled("Sonar".to_string()))
+                }
+            }
+            "lir" => {
+                if let Some(ref engine) = self.lir_engine {
+                    engine.execute(input).await
+                } else {
+                    Err(SubsystemError::SubsystemNotEnabled("LIR".to_string()))
                 }
             }
             _ => Err(SubsystemError::SubsystemNotEnabled(task_type.to_string())),
@@ -149,6 +165,7 @@ impl SubsystemRegistry {
             vpi_active: self.vpi_simulator.is_some(),
             sst_active: self.sst_bridge.is_some(),
             sonar_active: self.sonar_processor.is_some(),
+            lir_active: self.lir_engine.is_some(),
         }
     }
 }
@@ -161,6 +178,7 @@ pub struct SubsystemHealth {
     pub vpi_active: bool,
     pub sst_active: bool,
     pub sonar_active: bool,
+    pub lir_active: bool,
 }
 
 /// Trait for subsystem operations.
@@ -182,25 +200,21 @@ mod tests {
         
         let health = registry.get_health_status().await;
         assert!(!health.grover_active); // Default disabled
+        assert!(!health.lir_active);
     }
-<<<<<<< HEAD
-}
 
-pub mod lir; // Add this line
+    #[tokio::test]
+    async fn test_lir_routing() {
+        let config = SubsystemConfig {
+            enable_lir: true,
+            ..SubsystemConfig::default()
+        };
+        let registry = SubsystemRegistry::new(config);
 
-// In SubsystemRegistry struct
-pub lir_engine: Option<Arc<lir::LirEngine>>,
+        let first = registry.route_task("lir", b"test-input").await.unwrap();
+        let second = registry.route_task("lir", b"test-input").await.unwrap();
 
-// In SubsystemConfig
-pub enable_lir: bool,
-
-// In route_task match
-"lir" => {
-    if let Some(ref engine) = self.lir_engine {
-        engine.execute(input).await
-    } else {
-        Err(SubsystemError::SubsystemNotEnabled("LIR".to_string()))
+        assert_eq!(first.0, second.0);
+        assert!(registry.get_health_status().await.lir_active);
     }
-=======
->>>>>>> b1c3fa6ecf5982d921dbc44b3f253667a676f19b
 }

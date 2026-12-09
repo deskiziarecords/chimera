@@ -22,12 +22,9 @@ autodiff = { version = "0.6", optional = true }
 
 [features]
 default = []
-autodiff = ["autodiff"]
+autodiff = ["dep:autodiff"]
 
 [dev-dependencies]
 tokio-test = { workspace = true }
 criterion = { workspace = true }
 
-[[bench]]
-name = "gradient_benchmark"
-harness = false

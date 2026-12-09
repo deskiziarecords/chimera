@@ -71,9 +71,6 @@ pub struct MemoryManager {
 
     /// Maximum memory capacity across fabric
     max_capacity: usize,
-
-    /// Optional topology reference for placement decisions
-    topology_nodes: usize,
 }
 
 impl MemoryManager {
@@ -103,7 +100,6 @@ impl MemoryManager {
         Ok(Self {
             total_allocated: AtomicUsize::new(0),
             max_capacity: capacity,
-            topology_nodes: topology.nodes.len(),
         })
     }
 

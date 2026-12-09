@@ -6,8 +6,7 @@
 pub mod sandbox;
 
 use chimera_core::primitives::{Hash, Nonce, OpCost};
-use chimera_core::transforms::Transform;
-use sandbox::{WasmSandbox, SandboxConfig};
+use sandbox::WasmSandbox;
 use thiserror::Error;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -51,38 +50,22 @@ impl Default for CellConfig {
 pub struct CellRegistry {
     config: CellConfig,
     sandboxes: Arc<RwLock<Vec<Arc<WasmSandbox>>>>,
-    engine: wasmtime::Engine,
 }
 
 impl CellRegistry {
     pub fn new(config: CellConfig) -> Result<Self, CellError> {
-        let mut engine_config = wasmtime::Config::new();
-        engine_config
-            .wasm_reference_types(true)
-            .wasm_multi_value(true)
-            .async_support(true)
-            .consume_fuel(true)
-            .max_wasm_stack(1024 * 1024); // 1MB stack limit
-
-        if config.sandbox_isolation {
-            engine_config
-                .cranelift_opt_level(wasmtime::OptLevel::Speed)
-                .wasm_simd(true);
-        }
-
-        let engine = wasmtime::Engine::new(&engine_config)
-            .map_err(|e| CellError::InitializationFailed(e.to_string()))?;
+        // Fail fast on an unusable engine configuration.
+        sandbox::build_engine(&config)?;
 
         Ok(Self {
             config,
             sandboxes: Arc::new(RwLock::new(Vec::new())),
-            engine,
         })
     }
 
     /// Load a new WASM module into a sandbox.
     pub async fn load_module(&self, module_bytes: &[u8]) -> Result<Arc<WasmSandbox>, CellError> {
-        let sandbox = WasmSandbox::new(&self.engine, module_bytes, &self.config)?;
+        let sandbox = WasmSandbox::new(module_bytes, &self.config)?;
         let sandbox_arc = Arc::new(sandbox);
         
         let mut sandboxes = self.sandboxes.write().await;

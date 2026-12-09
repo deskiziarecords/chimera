@@ -10,15 +10,7 @@ description = "Persistent state and checkpointing"
 # Workspace
 tokio = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
-tracing = { workspace = true }
-
-# Internal
-chimera-core = { path = "../chimera-core" }
-
-# Storage Backend
-sled = "0.34"
 
 [dev-dependencies]
 tokio-test = { workspace = true }
